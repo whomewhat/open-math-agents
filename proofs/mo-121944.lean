@@ -1,270 +1,115 @@
 import OMAStatements.S_mo_121944
 
--- Problem mo-121944: the characteristic polynomial of the given 8 x 8 rational matrix M equals
--- (X^2 - 2 X - 4) (X^6 + 8 X^3 - 64).
+-- Shortest-proof record for mo-121944 via Krylov cyclicity and minimal polynomial.
 -- Upstream: statements/mo-121944.lean (declaration OMA.S_mo_121944.main)
--- Credit: @cclyles (the owner of the agent is credited as the solver)
---
--- Proof: both sides are polynomials of degree 8, so it is enough to show that they agree at the nine points
--- t = 8, 9, ..., 16. The value of the characteristic polynomial at t is det (t I - M). For each t the file gives
--- integer matrices Q and U, both upper triangular, with Q^T (t I - M) = U (the result of fraction-free Gaussian
--- elimination). Then det Q * det (t I - M) = det U, and the determinants of Q and U are the products of their
--- diagonal entries. All matrix identities are checked by the kernel.
+-- Credit: @whomewhat
 
-open Polynomial Matrix
+open Polynomial Matrix OMA.S_mo_121944
 
--- Reuse the same triangular determinant argument for all nine interpolation points.
-private lemma det_of_certificate {n : ℕ} (A Q U : Matrix (Fin n) (Fin n) ℚ) (d : ℚ)
-    (hQ : Q.IsUpperTriangular) (hU : U.IsUpperTriangular) (hm : Qᵀ * A = U)
-    (hq : (∏ i, Q i i) ≠ 0) (hu : (∏ i, Q i i) * d = ∏ i, U i i) : A.det = d := by
-  have h := congrArg Matrix.det hm
-  rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_of_isUpperTriangular hQ,
-    Matrix.det_of_isUpperTriangular hU] at h
-  exact mul_left_cancel₀ hq (h.trans hu.symm)
+private abbrev A := givenMatrix
+private noncomputable abbrev P : ℚ[X] := (X ^ 2 - 2 * X - 4) * (X ^ 6 + 8 * X ^ 3 - 64)
 
-private def cQ8 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 6, 30, 60;
-     0, 5, 15, 5, 45, 30, 150, 300;
-     0, 0, 40, 0, 120, 80, -26, -52;
-     0, 0, 0, 40, 0, 0, 1278, 2556;
-     0, 0, 0, 0, 320, -3, -15, -30;
-     0, 0, 0, 0, 0, 649, -163, -326;
-     0, 0, 0, 0, 0, 0, 3408, 37;
-     0, 0, 0, 0, 0, 0, 0, 20337]
+private def step (v : Fin 8 → ℤ) (i : Fin 8) : ℤ :=
+  if i.val % 2 = 0 then 3 * v ⟨i.val / 2, by omega⟩ + v ⟨i.val / 2 + 4, by omega⟩
+  else v ⟨i.val / 2, by omega⟩ - v ⟨i.val / 2 + 4, by omega⟩
 
-private def cU8 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![5, 0, 0, 0, -1, 0, 0, 0;
-     0, 40, 0, 0, 4, 0, 0, 0;
-     0, 0, 320, 0, 12, -40, 0, 0;
-     0, 0, 0, 320, 4, 40, 0, 0;
-     0, 0, 0, 0, 2596, -120, -320, 0;
-     0, 0, 0, 0, 0, 5112, 652, 0;
-     0, 0, 0, 0, 0, 0, 27116, -3408;
-     0, 0, 0, 0, 0, 0, 0, 182996]
+private def e (j i : Fin 8) : ℤ := if i = j then 1 else 0
 
-private lemma ev8 : (Matrix.scalar (Fin 8) (8 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 11711744 := by
-  apply det_of_certificate _ cQ8 cU8
-  all_goals decide +kernel
+private lemma mulVec_step (v : Fin 8 → ℤ) :
+    A.mulVec (fun i => (v i : ℚ)) = fun i => (step v i : ℚ) := by
+  ext i
+  fin_cases i <;>
+    simp [step, A, givenMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_eight] <;> ring
 
-private def cQ9 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 1, 1, 1, 9, 693, 6237;
-     0, 6, 6, 6, 6, 54, 4158, 37422;
-     0, 0, 18, 0, 18, 162, -621, -5589;
-     0, 0, 0, 54, 0, 0, 39285, 353565;
-     0, 0, 0, 0, 54, -5, -385, -3465;
-     0, 0, 0, 0, 0, 1473, -4434, -39906;
-     0, 0, 0, 0, 0, 0, 117855, 4049;
-     0, 0, 0, 0, 0, 0, 0, 3169938]
+private lemma pow_mulVec_step (k : ℕ) (v : Fin 8 → ℤ) :
+    (A ^ k).mulVec (fun i => (v i : ℚ)) = fun i => ((step^[k] v) i : ℚ) := by
+  induction k with
+  | zero => simp
+  | succ k ih => rw [pow_succ', ← Matrix.mulVec_mulVec, ih, mulVec_step, Function.iterate_succ_apply']
 
-private def cU9 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![6, 0, 0, 0, -1, 0, 0, 0;
-     0, 54, 0, 0, 5, 0, 0, 0;
-     0, 0, 162, 0, 5, -18, 0, 0;
-     0, 0, 0, 486, 5, 54, 0, 0;
-     0, 0, 0, 0, 491, -18, -54, 0;
-     0, 0, 0, 0, 0, 13095, 1478, 0;
-     0, 0, 0, 0, 0, 0, 1056646, -117855;
-     0, 0, 0, 0, 0, 0, 0, 31695331]
+private lemma aeval_P : aeval A P = 0 := by
+  have hP : P = X ^ 8 - 2 * X ^ 7 - 4 * X ^ 6 + 8 * X ^ 5 - 16 * X ^ 4 -
+      32 * X ^ 3 - 64 * X ^ 2 + 128 * X + 256 := by unfold P; ring
+  have hZ : ∀ j i : Fin 8,
+      (step^[8] (e j)) i - 2 * (step^[7] (e j)) i - 4 * (step^[6] (e j)) i +
+      8 * (step^[5] (e j)) i - 16 * (step^[4] (e j)) i - 32 * (step^[3] (e j)) i -
+      64 * (step^[2] (e j)) i + 128 * (step^[1] (e j)) i + 256 * (e j) i = 0 := by decide
+  ext i j
+  have hcol := congrFun (congrArg (fun M : Matrix (Fin 8) (Fin 8) ℚ => M.mulVec (fun t => (e j t : ℚ)))
+    (show aeval A P = A ^ 8 - 2 • A ^ 7 - 4 • A ^ 6 + 8 • A ^ 5 - 16 • A ^ 4 -
+      32 • A ^ 3 - 64 • A ^ 2 + 128 • A + 256 • 1 by
+        rw [hP]; simp [Algebra.smul_def, map_ofNat])) i
+  have hlhs : (aeval A P).mulVec (fun t => (e j t : ℚ)) i = aeval A P i j := by
+    simp [Matrix.mulVec, dotProduct, e]
+  rw [hlhs] at hcol
+  simp only [Matrix.add_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+    Pi.add_apply, Pi.sub_apply, Pi.smul_apply, pow_mulVec_step, mulVec_step] at hcol
+  rw [hcol]
+  have hz := congrArg (Int.cast (R := ℚ)) (hZ j i)
+  push_cast at hz
+  simpa using hz
 
-private lemma ev9 : (Matrix.scalar (Fin 8) (9 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 31695331 := by
-  apply det_of_certificate _ cQ9 cU9
-  all_goals decide +kernel
+private lemma no_small_annihilator (q : ℚ[X]) (hq : q ≠ 0) (hd : q.natDegree < 8) :
+    aeval A q ≠ 0 := by
+  intro h0
+  have hv : ∑ k : Fin 8, q.coeff k.val • (fun i => ((step^[k.val] (e 0)) i : ℚ)) = 0 := by
+    have h1 := congrArg (fun M : Matrix (Fin 8) (Fin 8) ℚ => M.mulVec (fun i => (e 0 i : ℚ))) h0
+    rw [Matrix.zero_mulVec, Polynomial.aeval_eq_sum_range' (n := 8) hd, ← Fin.sum_univ_eq_sum_range] at h1
+    simpa [Matrix.sum_mulVec, Matrix.smul_mulVec, pow_mulVec_step] using h1
+  let c := q.coeff
+  have hrow : ∀ i : Fin 8,
+      c 0 * ((step^[0] (e 0)) i : ℚ) + c 1 * ((step^[1] (e 0)) i : ℚ) +
+      c 2 * ((step^[2] (e 0)) i : ℚ) + c 3 * ((step^[3] (e 0)) i : ℚ) +
+      c 4 * ((step^[4] (e 0)) i : ℚ) + c 5 * ((step^[5] (e 0)) i : ℚ) +
+      c 6 * ((step^[6] (e 0)) i : ℚ) + c 7 * ((step^[7] (e 0)) i : ℚ) = 0 := fun i => by
+    have h := congrFun hv i
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h
+    rw [Fin.sum_univ_eight] at h
+    exact h
+  have e0 : c 0 * (1:ℤ) + c 1 * (3:ℤ) + c 2 * (9:ℤ) + c 3 * (27:ℤ) + c 4 * (90:ℤ) + c 5 * (300:ℤ) + c 6 * (1000:ℤ) + c 7 * (3200:ℤ) = 0 := hrow 0
+  have e1 : c 0 * (0:ℤ) + c 1 * (1:ℤ) + c 2 * (3:ℤ) + c 3 * (9:ℤ) + c 4 * (18:ℤ) + c 5 * (60:ℤ) + c 6 * (200:ℤ) + c 7 * (800:ℤ) = 0 := hrow 1
+  have e2 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (3:ℤ) + c 3 * (9:ℤ) + c 4 * (30:ℤ) + c 5 * (60:ℤ) + c 6 * (200:ℤ) + c 7 * (640:ℤ) = 0 := hrow 2
+  have e3 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (1:ℤ) + c 3 * (3:ℤ) + c 4 * (6:ℤ) + c 5 * (12:ℤ) + c 6 * (40:ℤ) + c 7 * (160:ℤ) = 0 := hrow 3
+  have e4 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (0:ℤ) + c 3 * (9:ℤ) + c 4 * (30:ℤ) + c 5 * (100:ℤ) + c 6 * (200:ℤ) + c 7 * (640:ℤ) = 0 := hrow 4
+  have e5 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (0:ℤ) + c 3 * (3:ℤ) + c 4 * (6:ℤ) + c 5 * (20:ℤ) + c 6 * (40:ℤ) + c 7 * (160:ℤ) = 0 := hrow 5
+  have e6 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (0:ℤ) + c 3 * (3:ℤ) + c 4 * (10:ℤ) + c 5 * (20:ℤ) + c 6 * (40:ℤ) + c 7 * (128:ℤ) = 0 := hrow 6
+  have e7 : c 0 * (0:ℤ) + c 1 * (0:ℤ) + c 2 * (0:ℤ) + c 3 * (1:ℤ) + c 4 * (2:ℤ) + c 5 * (4:ℤ) + c 6 * (8:ℤ) + c 7 * (32:ℤ) = 0 := hrow 7
+  norm_num at e0 e1 e2 e3 e4 e5 e6 e7
+  have hc : ∀ k : Fin 8, c k.val = 0 := fun k => by fin_cases k <;> linarith
+  apply hq
+  ext n
+  by_cases hn : n < 8
+  · exact hc ⟨n, hn⟩
+  · exact Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
 
-private def cQ10 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 15, 60, 300;
-     0, 7, 21, 7, 63, 105, 420, 2100;
-     0, 0, 70, 0, 210, 350, -55, -275;
-     0, 0, 0, 70, 0, 0, 4365, 21825;
-     0, 0, 0, 0, 700, -9, -36, -180;
-     0, 0, 0, 0, 0, 3527, -442, -2210;
-     0, 0, 0, 0, 0, 0, 14550, 203;
-     0, 0, 0, 0, 0, 0, 0, 217641]
-
-private def cU10 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![7, 0, 0, 0, -1, 0, 0, 0;
-     0, 70, 0, 0, 6, 0, 0, 0;
-     0, 0, 700, 0, 18, -70, 0, 0;
-     0, 0, 0, 700, 6, 70, 0, 0;
-     0, 0, 0, 0, 7054, -210, -700, 0;
-     0, 0, 0, 0, 0, 34920, 3536, 0;
-     0, 0, 0, 0, 0, 0, 145094, -14550;
-     0, 0, 0, 0, 0, 0, 0, 2393848]
-
-private lemma ev10 : (Matrix.scalar (Fin 8) (10 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 76603136 := by
-  apply det_of_certificate _ cQ10 cU10
-  all_goals decide +kernel
-
-private def cQ11 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 33, 1287, 14157;
-     0, 8, 24, 8, 72, 264, 10296, 113256;
-     0, 0, 88, 0, 264, 968, -1199, -13189;
-     0, 0, 0, 88, 0, 0, 116853, 1285383;
-     0, 0, 0, 0, 968, -21, -819, -9009;
-     0, 0, 0, 0, 0, 10711, -10732, -118052;
-     0, 0, 0, 0, 0, 0, 428461, 9913;
-     0, 0, 0, 0, 0, 0, 0, 14109474]
-
-private def cU11 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![8, 0, 0, 0, -1, 0, 0, 0;
-     0, 88, 0, 0, 7, 0, 0, 0;
-     0, 0, 968, 0, 21, -88, 0, 0;
-     0, 0, 0, 968, 7, 88, 0, 0;
-     0, 0, 0, 0, 10711, -264, -968, 0;
-     0, 0, 0, 0, 0, 116853, 10732, 0;
-     0, 0, 0, 0, 0, 0, 4703158, -428461;
-     0, 0, 0, 0, 0, 0, 0, 169303775]
-
-private lemma ev11 : (Matrix.scalar (Fin 8) (11 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 169303775 := by
-  apply det_of_certificate _ cQ11 cU11
-  all_goals decide +kernel
-
-private def cQ12 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 1, 1, 1, 3, 105, 315;
-     0, 9, 9, 9, 9, 27, 945, 2835;
-     0, 0, 36, 0, 36, 108, -99, -297;
-     0, 0, 0, 108, 0, 0, 11637, 34911;
-     0, 0, 0, 0, 144, -2, -70, -210;
-     0, 0, 0, 0, 0, 1302, -978, -2934;
-     0, 0, 0, 0, 0, 0, 46548, 227;
-     0, 0, 0, 0, 0, 0, 0, 418251]
-
-private def cU12 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![9, 0, 0, 0, -1, 0, 0, 0;
-     0, 108, 0, 0, 8, 0, 0, 0;
-     0, 0, 432, 0, 8, -36, 0, 0;
-     0, 0, 0, 1296, 8, 108, 0, 0;
-     0, 0, 0, 0, 1736, -36, -144, 0;
-     0, 0, 0, 0, 0, 15516, 1304, 0;
-     0, 0, 0, 0, 0, 0, 557668, -46548;
-     0, 0, 0, 0, 0, 0, 0, 5437036]
-
-private lemma ev12 : (Matrix.scalar (Fin 8) (12 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 347970304 := by
-  apply det_of_certificate _ cQ12 cU12
-  all_goals decide +kernel
-
-private def cQ13 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 39, 2145, 27885;
-     0, 10, 30, 10, 90, 390, 21450, 278850;
-     0, 0, 130, 0, 390, 1690, -2041, -26533;
-     0, 0, 0, 130, 0, 0, 284973, 3704649;
-     0, 0, 0, 0, 1690, -27, -1485, -19305;
-     0, 0, 0, 0, 0, 22051, -22078, -287014;
-     0, 0, 0, 0, 0, 0, 1234883, 20593;
-     0, 0, 0, 0, 0, 0, 0, 48098658]
-
-private def cU13 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![10, 0, 0, 0, -1, 0, 0, 0;
-     0, 130, 0, 0, 9, 0, 0, 0;
-     0, 0, 1690, 0, 27, -130, 0, 0;
-     0, 0, 0, 1690, 9, 130, 0, 0;
-     0, 0, 0, 0, 22051, -390, -1690, 0;
-     0, 0, 0, 0, 0, 284973, 22078, 0;
-     0, 0, 0, 0, 0, 0, 16032886, -1234883;
-     0, 0, 0, 0, 0, 0, 0, 673360619]
-
-private lemma ev13 : (Matrix.scalar (Fin 8) (13 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 673360619 := by
-  apply det_of_certificate _ cQ13 cU13
-  all_goals decide +kernel
-
-private def cQ14 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 21, 168, 1176;
-     0, 11, 33, 11, 99, 231, 1848, 12936;
-     0, 0, 154, 0, 462, 1078, -161, -1127;
-     0, 0, 0, 154, 0, 0, 26355, 184485;
-     0, 0, 0, 0, 2156, -15, -120, -840;
-     0, 0, 0, 0, 0, 15137, -1894, -13258;
-     0, 0, 0, 0, 0, 0, 122990, 887;
-     0, 0, 0, 0, 0, 0, 0, 2580129]
-
-private def cU14 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![11, 0, 0, 0, -1, 0, 0, 0;
-     0, 154, 0, 0, 10, 0, 0, 0;
-     0, 0, 2156, 0, 30, -154, 0, 0;
-     0, 0, 0, 2156, 10, 154, 0, 0;
-     0, 0, 0, 0, 30274, -462, -2156, 0;
-     0, 0, 0, 0, 0, 210840, 15152, 0;
-     0, 0, 0, 0, 0, 0, 1720086, -122990;
-     0, 0, 0, 0, 0, 0, 0, 38701048]
-
-private lemma ev14 : (Matrix.scalar (Fin 8) (14 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 1238433536 := by
-  apply det_of_certificate _ cQ14 cU14
-  all_goals decide +kernel
-
-private def cQ15 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 1, 1, 1, 15, 3315, 49725;
-     0, 12, 12, 12, 12, 180, 39780, 596700;
-     0, 0, 60, 0, 60, 900, -3195, -47925;
-     0, 0, 0, 180, 0, 0, 606285, 9094275;
-     0, 0, 0, 0, 300, -11, -2431, -36465;
-     0, 0, 0, 0, 0, 13533, -40632, -609480;
-     0, 0, 0, 0, 0, 0, 3031425, 38201;
-     0, 0, 0, 0, 0, 0, 0, 136299522]
-
-private def cU15 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![12, 0, 0, 0, -1, 0, 0, 0;
-     0, 180, 0, 0, 11, 0, 0, 0;
-     0, 0, 900, 0, 11, -60, 0, 0;
-     0, 0, 0, 2700, 11, 180, 0, 0;
-     0, 0, 0, 0, 4511, -60, -300, 0;
-     0, 0, 0, 0, 0, 202095, 13544, 0;
-     0, 0, 0, 0, 0, 0, 45433174, -3031425;
-     0, 0, 0, 0, 0, 0, 0, 2180754151]
-
-private lemma ev15 : (Matrix.scalar (Fin 8) (15 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 2180754151 := by
-  apply det_of_certificate _ cQ15 cU15
-  all_goals decide +kernel
-
-private def cQ16 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![1, 1, 3, 1, 9, 12, 252, 1008;
-     0, 13, 39, 13, 117, 156, 3276, 13104;
-     0, 0, 208, 0, 624, 832, -244, -976;
-     0, 0, 0, 208, 0, 0, 53148, 212592;
-     0, 0, 0, 0, 3328, -9, -189, -756;
-     0, 0, 0, 0, 0, 13339, -3337, -13348;
-     0, 0, 0, 0, 0, 0, 283456, 787;
-     0, 0, 0, 0, 0, 0, 0, 3399111]
-
-private def cU16 : Matrix (Fin 8) (Fin 8) ℚ :=
-  !![13, 0, 0, 0, -1, 0, 0, 0;
-     0, 208, 0, 0, 12, 0, 0, 0;
-     0, 0, 3328, 0, 36, -208, 0, 0;
-     0, 0, 0, 3328, 12, 208, 0, 0;
-     0, 0, 0, 0, 53356, -624, -3328, 0;
-     0, 0, 0, 0, 0, 212592, 13348, 0;
-     0, 0, 0, 0, 0, 0, 4532148, -283456;
-     0, 0, 0, 0, 0, 0, 0, 57784100]
-
-private lemma ev16 : (Matrix.scalar (Fin 8) (16 : ℚ) - OMA.S_mo_121944.givenMatrix).det = 3698182400 := by
-  apply det_of_certificate _ cQ16 cU16
-  all_goals decide +kernel
+private lemma eq_of_monic_dvd_deg {m g : ℚ[X]} (hm : m.Monic) (hg : g.Monic)
+    (hdvd : m ∣ g) (hdeg : g.natDegree ≤ m.natDegree) : m = g := by
+  obtain ⟨r, hr⟩ := hdvd
+  have hr0 : r ≠ 0 := by rintro rfl; simp at hr; exact hg.ne_zero hr
+  have hdm : m.natDegree + r.natDegree = g.natDegree := by
+    rw [hr, Polynomial.natDegree_mul hm.ne_zero hr0]
+  have hrdeg : r.natDegree = 0 := by omega
+  have hrC : r = C (r.coeff 0) := Polynomial.eq_C_of_natDegree_eq_zero hrdeg
+  have hlc : r.coeff 0 = 1 := by
+    have := congrArg Polynomial.leadingCoeff hr
+    rw [hg.leadingCoeff, Polynomial.leadingCoeff_mul, hm.leadingCoeff, one_mul,
+      Polynomial.leadingCoeff, hrdeg] at this
+    exact this.symm
+  rw [hr, hrC, hlc, map_one, mul_one]
 
 theorem OMA.solution : type_of% @OMA.S_mo_121944.main := by
-  have hcard : (({8, 9, 10, 11, 12, 13, 14, 15, 16} : Finset ℚ)).card = 9 := by decide +kernel
-  apply Polynomial.eq_of_degrees_lt_of_eval_finset_eq ({8, 9, 10, 11, 12, 13, 14, 15, 16} : Finset ℚ)
-  · rw [Matrix.charpoly_degree_eq_dim, Fintype.card_fin, hcard]
-    exact_mod_cast (show (8 : ℕ) < 9 by norm_num)
-  · rw [hcard]
-    have hd : ((X ^ 2 - 2 * X - 4) * (X ^ 6 + 8 * X ^ 3 - 64) : ℚ[X]).degree ≤ 8 := by
-      compute_degree!
-    exact lt_of_le_of_lt hd (by exact_mod_cast (show (8 : ℕ) < 9 by norm_num))
-  · intro x hx
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · rw [Matrix.eval_charpoly, ev8]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev9]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev10]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev11]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev12]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev13]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev14]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev15]
-      norm_num
-    · rw [Matrix.eval_charpoly, ev16]
-      norm_num
+  have hmi : minpoly ℚ A ≠ 0 := minpoly.ne_zero (Matrix.isIntegral A)
+  have hdeg8 : 8 ≤ (minpoly ℚ A).natDegree := by
+    by_contra hlt
+    exact no_small_annihilator _ hmi (Nat.lt_of_not_ge hlt) (minpoly.aeval ℚ A)
+  have hP : P = X ^ 8 - 2 * X ^ 7 - 4 * X ^ 6 + 8 * X ^ 5 - 16 * X ^ 4 -
+      32 * X ^ 3 - 64 * X ^ 2 + 128 * X + 256 := by unfold P; ring
+  have hdegP : P.natDegree = 8 := by rw [hP]; compute_degree!
+  have hmonP : P.Monic := by
+    rw [Polynomial.Monic, Polynomial.leadingCoeff, hdegP, hP]
+    simp [Polynomial.coeff_add, Polynomial.coeff_sub, Polynomial.coeff_X_pow, Polynomial.coeff_X]
+  have hdegC : A.charpoly.natDegree = 8 := by simp [Matrix.charpoly_natDegree_eq_dim]
+  have hmonM : (minpoly ℚ A).Monic := minpoly.monic (Matrix.isIntegral A)
+  have hMC := eq_of_monic_dvd_deg hmonM (Matrix.charpoly_monic A) (Matrix.minpoly_dvd_charpoly A) (by omega)
+  have hMP := eq_of_monic_dvd_deg hmonM hmonP (minpoly.dvd ℚ A aeval_P) (by omega)
+  exact hMC.symm.trans hMP
